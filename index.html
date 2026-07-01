@@ -1,0 +1,1984 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Game 4 – Điểm Mù Hệ Thống</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared/styles.css">
+  <style>
+    :root {
+      --neon-cyan: #00f5ff;
+      --neon-yellow: #f5ff00;
+      --neon-green: #00ff88;
+      --neon-red: #ff2244;
+      --dark-bg: #050a0f;
+      --panel-bg: rgba(0, 20, 35, 0.85);
+      --grid-size: 3;
+      --gap: 10px;
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--dark-bg);
+      font-family: 'Orbitron', 'Share Tech Mono', monospace;
+      color: var(--neon-cyan);
+    }
+
+    /* ===== SCANLINE OVERLAY ===== */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 9999;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+    }
+
+    /* ===== LAYOUT ===== */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      position: relative;
+    }
+
+    /* ===== HEADER ===== */
+    #header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 20px;
+      background: rgba(0,10,20,0.95);
+      border-bottom: 1px solid rgba(0,245,255,0.3);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+    }
+
+    #title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 10px var(--neon-cyan);
+    }
+
+    #timer-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    #timer-label {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.5);
+    }
+
+    #timer {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: var(--neon-yellow);
+      text-shadow: 0 0 15px var(--neon-yellow), 0 0 30px rgba(245,255,0,0.4);
+      transition: color 0.3s, text-shadow 0.3s;
+    }
+
+    #timer.danger {
+      color: var(--neon-red);
+      text-shadow: 0 0 15px var(--neon-red), 0 0 30px rgba(255,34,68,0.5);
+      animation: timerPulse 0.5s ease-in-out infinite alternate;
+    }
+
+    @keyframes timerPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.08); }
+    }
+
+    /* ===== STATUS BAR ===== */
+    #status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 4px 16px;
+      background: rgba(0,5,15,0.9);
+      border-bottom: 1px solid rgba(0,245,255,0.15);
+      flex-shrink: 0;
+    }
+
+    #status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--neon-green);
+      box-shadow: 0 0 8px var(--neon-green);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    #status-text {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.6);
+    }
+
+    /* ===== MAIN GAME AREA ===== */
+    #game-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      background: var(--dark-bg);
+      padding: 10px;
+    }
+
+    /* ===== 16:9 GAME CONTAINER ===== */
+    #game-scale-container {
+      position: relative;
+      width: min(100%, calc((100vh - 170px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      background: #000;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid rgba(0,245,255,0.15);
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+    }
+
+    #game-scale-container img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    /* The transparent grid container sits perfectly over the visual grid on the left */
+    #grid-container {
+      position: absolute;
+      left: 11.61%;
+      top: 17.59%;
+      width: 35.21%;
+      height: 63.24%;
+      z-index: 20;
+    }
+
+    #bg-image {
+      z-index: 1;
+    }
+
+    #result-image {
+      z-index: 5;
+      opacity: 0;
+      transition: opacity 1s ease;
+    }
+
+    #monitor-overlay {
+      z-index: 10;
+    }
+
+    /* Grid cells overlay */
+    #grid-cells {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .grid-cell {
+      position: relative;
+      border: 1px dashed rgba(0, 245, 255, 0.1);
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .grid-cell.highlight {
+      border-color: rgba(0, 245, 255, 0.6);
+      background: rgba(0, 245, 255, 0.08);
+    }
+
+    .grid-cell.correct {
+      border-color: rgba(0, 255, 136, 0.5);
+      background: rgba(0, 255, 136, 0.06);
+    }
+
+    /* Freely-positioned pieces on the grid */
+    .placed-piece {
+      position: absolute;
+      pointer-events: all;
+      cursor: grab;
+      z-index: 21;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .placed-piece:active { cursor: grabbing; }
+    .placed-piece:hover {
+      filter: drop-shadow(0 0 8px var(--neon-cyan));
+    }
+    .placed-piece img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #path-highlights {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .path-highlight-cell {
+      position: relative;
+      background: transparent;
+      transition: background 0.5s ease;
+    }
+
+    .path-highlight-cell.active {
+      background: rgba(0, 255, 136, 0.25);
+      box-shadow: inset 0 0 15px rgba(0, 255, 136, 0.5);
+      border: 1px solid var(--neon-green);
+    }
+
+    /* Pieces storage area on the right half */
+    #pieces-container-wrapper {
+      position: absolute;
+      left: 54.5%;
+      top: 17.59%;
+      width: 32%;
+      height: 63.24%;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #pieces-container {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      padding: 10px;
+    }
+
+    .puzzle-piece {
+      position: relative;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-drag: none;
+      transition: filter 0.2s, transform 0.15s;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .puzzle-piece:active { cursor: grabbing; }
+
+    .puzzle-piece img {
+      display: block;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .puzzle-piece:hover {
+      filter: drop-shadow(0 0 8px var(--neon-cyan)) brightness(1.15);
+    }
+
+    .puzzle-piece .rotate-btn {
+      position: absolute;
+      top: -8px; right: -8px;
+      width: 20px; height: 20px;
+      background: rgba(0, 10, 20, 0.9);
+      border: 1px solid rgba(0, 245, 255, 0.5);
+      border-radius: 50%;
+      color: var(--neon-cyan);
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 10;
+    }
+
+    .puzzle-piece:hover .rotate-btn,
+    .puzzle-piece .rotate-btn:focus {
+      opacity: 1;
+    }
+
+    .puzzle-piece .rotate-btn:hover {
+      background: var(--neon-cyan);
+      color: var(--dark-bg);
+      transform: rotate(90deg);
+    }
+
+    /* Floating drag ghost */
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 10000;
+      opacity: 0.85;
+      display: none;
+      transform-origin: center center;
+    }
+    #drag-ghost img {
+      display: block;
+      width: 100%; height: 100%;
+    }
+
+    /* ===== CONTROLS ZONE ===== */
+    #controls-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 0;
+      flex-shrink: 0;
+      width: 100%;
+    }
+
+    #quick-search-bar {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      border: 1px solid rgba(0, 245, 255, 0.5);
+      border-radius: 4px;
+      overflow: hidden;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 0 15px rgba(0, 245, 255, 0.15);
+      background: rgba(0, 10, 20, 0.8);
+    }
+
+    #quick-search-prompt {
+      padding: 8px 12px;
+      background: rgba(0, 245, 255, 0.08);
+      color: var(--neon-cyan);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      border-right: 1px solid rgba(0, 245, 255, 0.3);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    #quick-keyword-input {
+      flex: 1;
+      padding: 8px 12px;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Orbitron', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      color: var(--neon-yellow);
+      text-transform: uppercase;
+      caret-color: var(--neon-yellow);
+      min-width: 0;
+    }
+
+    #quick-keyword-input::placeholder {
+      color: rgba(0, 245, 255, 0.2);
+      letter-spacing: 3px;
+      font-size: 10px;
+    }
+
+    #reset-grid-btn {
+      padding: 8px 16px;
+      background: rgba(255, 34, 68, 0.15);
+      border: none;
+      border-left: 1px solid rgba(255, 34, 68, 0.3);
+      color: #ff3355;
+      font-family: 'Orbitron', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+
+    #reset-grid-btn:hover {
+      background: rgba(255, 34, 68, 0.3);
+    }
+
+    #quick-search-btn {
+      padding: 8px 16px;
+      background: linear-gradient(135deg, var(--neon-cyan), #0088cc);
+      border: none;
+      color: #050a0f;
+      font-family: 'Orbitron', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      flex-shrink: 0;
+    }
+
+    #quick-search-btn:hover {
+      opacity: 0.9;
+    }
+
+    #quick-search-msg {
+      font-size: 8px;
+      letter-spacing: 2px;
+      height: 13px;
+      margin-top: 4px;
+      color: var(--neon-red);
+      text-shadow: 0 0 6px var(--neon-red);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    /* ===== OVERLAY MESSAGES ===== */
+    #overlay {
+      position: fixed; inset: 0;
+      z-index: 9000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.0);
+      pointer-events: none;
+      transition: background 0.4s;
+    }
+
+    #overlay.active {
+      background: rgba(0,0,0,0.65);
+      pointer-events: all;
+      backdrop-filter: blur(4px);
+    }
+
+    #msg-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 32px 48px;
+      background: rgba(0,10,20,0.95);
+      border: 1px solid var(--neon-cyan);
+      border-radius: 8px;
+      box-shadow: 0 0 40px rgba(0,245,255,0.3), inset 0 0 40px rgba(0,245,255,0.03);
+      text-align: center;
+      animation: msgAppear 0.4s ease;
+    }
+
+    @keyframes msgAppear {
+      from { transform: scale(0.8); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    #overlay.active #msg-box { display: flex; }
+
+    #msg-icon { font-size: 48px; }
+    #msg-title {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-shadow: 0 0 20px var(--neon-cyan);
+    }
+    #msg-body {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.7);
+      max-width: 320px;
+      line-height: 1.6;
+    }
+    #msg-close {
+      margin-top: 8px;
+      padding: 8px 24px;
+      font-family: 'Orbitron', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--dark-bg);
+      background: var(--neon-cyan);
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    #msg-close:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,245,255,0.4);
+    }
+
+    /* ===== KEYWORD INPUT OVERLAY ===== */
+    #keyword-overlay {
+      position: fixed; inset: 0;
+      z-index: 9500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(6px);
+    }
+    #keyword-overlay.active { display: flex; }
+
+    #keyword-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 36px 52px;
+      background: rgba(0,8,18,0.97);
+      border: 1px solid var(--neon-green);
+      border-radius: 10px;
+      box-shadow: 0 0 60px rgba(0,255,136,0.25), inset 0 0 40px rgba(0,255,136,0.03);
+      text-align: center;
+      animation: msgAppear 0.4s ease;
+      min-width: 340px;
+    }
+
+    #keyword-icon { font-size: 44px; }
+
+    #keyword-title {
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: var(--neon-green);
+      text-shadow: 0 0 20px var(--neon-green);
+    }
+
+    #keyword-subtitle {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.5);
+      max-width: 280px;
+      line-height: 1.7;
+    }
+
+    #keyword-input-row {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      width: 100%;
+      border: 1px solid var(--neon-cyan);
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 0 12px rgba(0,245,255,0.2);
+    }
+
+    #keyword-prompt {
+      padding: 10px 12px;
+      background: rgba(0,245,255,0.08);
+      color: var(--neon-cyan);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 14px;
+      border-right: 1px solid rgba(0,245,255,0.3);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    #keyword-input {
+      flex: 1;
+      padding: 10px 14px;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Orbitron', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 6px;
+      color: var(--neon-yellow);
+      text-transform: uppercase;
+      caret-color: var(--neon-yellow);
+    }
+
+    #keyword-input::placeholder {
+      color: rgba(0,245,255,0.2);
+      letter-spacing: 3px;
+      font-size: 10px;
+    }
+
+    #keyword-submit {
+      width: 100%;
+      padding: 11px;
+      font-family: 'Orbitron', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--dark-bg);
+      background: linear-gradient(135deg, var(--neon-green), #00aa55);
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 0 20px rgba(0,255,136,0.3);
+      position: relative;
+      overflow: hidden;
+    }
+    #keyword-submit::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.4s;
+    }
+    #keyword-submit:hover::before { transform: translateX(100%); }
+    #keyword-submit:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 30px rgba(0,255,136,0.5);
+    }
+
+    #keyword-error {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--neon-red);
+      text-shadow: 0 0 8px var(--neon-red);
+      height: 14px;
+      transition: opacity 0.2s;
+      opacity: 0;
+    }
+    #keyword-error.show { opacity: 1; }
+
+    #keyword-attempts {
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.35);
+    }
+
+    /* ===== SHAKE ANIMATION ===== */
+    @keyframes shake {
+      0%   { transform: translateX(0); }
+      15%  { transform: translateX(-8px) rotate(-1deg); }
+      30%  { transform: translateX(8px) rotate(1deg); }
+      45%  { transform: translateX(-6px) rotate(-0.5deg); }
+      60%  { transform: translateX(6px) rotate(0.5deg); }
+      75%  { transform: translateX(-3px); }
+      90%  { transform: translateX(3px); }
+      100% { transform: translateX(0); }
+    }
+    .shake { animation: shake 0.5s ease both; }
+
+    /* ===== WIN GLOW ===== */
+    @keyframes winGlow {
+      from { box-shadow: 0 0 0 rgba(0,255,136,0); }
+      to   { box-shadow: 0 0 80px rgba(0,255,136,0.6), 0 0 160px rgba(0,255,136,0.2); }
+    }
+    #game-scale-container.win-anim {
+      animation: winGlow 1s ease forwards;
+    }
+
+    /* ===== ERROR FLASH ===== */
+    #error-flash {
+      position: fixed; inset: 0;
+      background: rgba(255,34,68,0.15);
+      z-index: 8999;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s;
+    }
+    #error-flash.show { opacity: 1; }
+
+    #placed-counter {
+      position: absolute;
+      top: 8px; right: 16px;
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: rgba(0,245,255,0.5);
+    }
+    #placed-count-val {
+      color: var(--neon-yellow);
+      font-weight: 700;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px), (max-height: 600px) {
+      #header {
+        padding: 6px 12px;
+      }
+      #title {
+        font-size: 11px;
+        letter-spacing: 2px;
+      }
+      #timer-wrapper {
+        align-items: flex-end;
+      }
+      #timer-label {
+        font-size: 8px;
+        letter-spacing: 1px;
+      }
+      #timer {
+        font-size: 16px;
+        letter-spacing: 2px;
+      }
+      #status-bar {
+        padding: 4px 10px;
+      }
+      #status-text {
+        font-size: 8px;
+        letter-spacing: 1px;
+      }
+      #game-scale-container {
+        width: 100%;
+        margin-top: 5px;
+      }
+      #pieces-container {
+        padding: 5px;
+        gap: 8px;
+      }
+      #quick-search-bar {
+        max-width: 90%;
+      }
+      #quick-search-prompt {
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+      #quick-keyword-input {
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+      #quick-search-btn, #reset-grid-btn {
+        padding: 6px 12px;
+        font-size: 9px;
+      }
+      #quick-search-msg {
+        font-size: 7px;
+        height: 10px;
+        margin-bottom: 2px;
+      }
+      #msg-box, #keyword-box {
+        padding: 20px 24px;
+        gap: 10px;
+        min-width: 290px;
+        max-width: 90%;
+        max-height: 90%;
+        overflow-y: auto;
+      }
+      #msg-icon, #keyword-icon {
+        font-size: 28px;
+      }
+      #msg-title, #keyword-title {
+        font-size: 14px;
+        letter-spacing: 2px;
+      }
+      #msg-body, #keyword-subtitle {
+        font-size: 10px;
+        letter-spacing: 1px;
+        line-height: 1.4;
+      }
+      #keyword-input {
+        padding: 8px 10px;
+        font-size: 12px;
+        letter-spacing: 3px;
+      }
+      #keyword-submit {
+        padding: 8px;
+        font-size: 10px;
+        letter-spacing: 2px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Error flash overlay -->
+<div id="error-flash"></div>
+
+<!-- Drag ghost -->
+<div id="drag-ghost"></div>
+
+<div id="app" style="display:none;">
+
+  <!-- Header -->
+  <div id="header">
+    <div id="title">◈ GAME 4: ĐIỂM MÙ HỆ THỐNG</div>
+    <div id="timer-wrapper">
+      <div id="timer-label">THỜI GIAN</div>
+      <div id="timer">04:00</div>
+    </div>
+  </div>
+
+  <!-- Status bar -->
+  <div id="status-bar">
+    <div id="status-dot"></div>
+    <div id="status-text">ĐANG CHỜ BẢN ĐỒ · KÉO CÁC MẢNH POLYOMINO VÀO LƯỚI ĐỂ PHỤC HỒI ĐƯỜNG NỐI</div>
+  </div>
+
+  <!-- Game area -->
+  <div id="game-area">
+    <div id="game-scale-container">
+      <img id="bg-image" src="bg game 4.png" alt="Grid Background" draggable="false" />
+      <img id="result-image" src="vi tri.png" alt="Result" draggable="false" />
+      <img id="monitor-overlay" src="man hinh.png" alt="Monitor" draggable="false" />
+
+      <!-- The transparent grid container sits perfectly over the visual grid on the left -->
+      <div id="grid-container">
+        <!-- Highlights layer for the continuous path cells -->
+        <div id="path-highlights">
+          <div class="path-highlight-cell" data-idx="0"></div>
+          <div class="path-highlight-cell" data-idx="1"></div>
+          <div class="path-highlight-cell" data-idx="2"></div>
+          <div class="path-highlight-cell" data-idx="3"></div>
+          <div class="path-highlight-cell" data-idx="4"></div>
+          <div class="path-highlight-cell" data-idx="5"></div>
+          <div class="path-highlight-cell" data-idx="6"></div>
+          <div class="path-highlight-cell" data-idx="7"></div>
+          <div class="path-highlight-cell" data-idx="8"></div>
+        </div>
+        <!-- Grid cells overlays for drop targets -->
+        <div id="grid-cells">
+          <div class="grid-cell" data-idx="0"></div>
+          <div class="grid-cell" data-idx="1"></div>
+          <div class="grid-cell" data-idx="2"></div>
+          <div class="grid-cell" data-idx="3"></div>
+          <div class="grid-cell" data-idx="4"></div>
+          <div class="grid-cell" data-idx="5"></div>
+          <div class="grid-cell" data-idx="6"></div>
+          <div class="grid-cell" data-idx="7"></div>
+          <div class="grid-cell" data-idx="8"></div>
+        </div>
+      </div>
+
+      <!-- Storage container wrapper sits perfectly on the right side -->
+      <div id="pieces-container-wrapper">
+        <div id="pieces-container"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Zone -->
+    <div id="controls-zone">
+      <div id="quick-search-bar">
+        <div id="quick-search-prompt">🔍</div>
+        <input id="quick-keyword-input" type="text" maxlength="20" placeholder="NHẬP TỪ KHÓA GIẢI MÃ..." autocomplete="off" spellcheck="false" />
+        <button id="reset-grid-btn">RESET</button>
+        <button id="quick-search-btn">SEARCH</button>
+      </div>
+      <div id="quick-search-msg">⚠ TỪ KHÓA SAI. THỬ LẠI.</div>
+      <button id="activate-btn" style="display:none;">🔑 GIẢI MẬT MÃ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Overlay for warnings/failures -->
+<div id="overlay">
+  <div id="msg-box">
+    <div id="msg-icon">⚠</div>
+    <div id="msg-title">THÔNG BÁO</div>
+    <div id="msg-body"></div>
+    <button id="msg-close">ĐÓNG</button>
+  </div>
+</div>
+
+<!-- Keyword validation overlay -->
+<div id="keyword-overlay">
+  <div id="keyword-box">
+    <div id="keyword-icon">🗝️</div>
+    <div id="keyword-title">NHẬP MẬT MÃ ĐỂ THÔNG QUA</div>
+    <div id="keyword-subtitle">
+      ĐƯỜNG NỐI MẠCH ĐÃ ĐƯỢC THIẾT LẬP THÀNH CÔNG.<br>
+      HÃY NHẬP DÃY CHỮ CÁI XUẤT HIỆN TRÊN ĐƯỜNG ĐI CỦA NÉT VẼ.
+    </div>
+    <div id="keyword-input-row">
+      <div id="keyword-prompt">&gt;_</div>
+      <input id="keyword-input" type="text" maxlength="20" placeholder="nhập mật mã..." autocomplete="off" spellcheck="false" />
+    </div>
+    <div id="keyword-error">⚠ MẬT MÃ KHÔNG CHÍNH XÁC. THỬ LẠI.</div>
+    <div id="keyword-attempts">SỐ LẦN THỬ: <span id="attempt-count">0</span></div>
+    <button id="keyword-submit">⚡ XÁC NHẬN MẬT MÃ</button>
+  </div>
+</div>
+
+<script src="shared/components.js"></script>
+<script>
+'use strict';
+
+// ── CONSTANTS ──────────────────────────────────────────────────────────
+const TOTAL_TIME = 4 * 60; // 4 minutes
+const GRID_ROWS = 3;
+const GRID_COLS = 3;
+
+// The background letters mapping for cell coordinate (col, row)
+const BG_LETTERS = [
+  ["J", "A", "H"],
+  ["O", "N", "E"],
+  ["U", "R", "Y"]
+];
+
+// Block path direction rotation dictionary
+const DIR_ROT = { "TOP": "RIGHT", "RIGHT": "BOTTOM", "BOTTOM": "LEFT", "LEFT": "TOP" };
+const OPPOSITE_DIR = { "TOP": "BOTTOM", "BOTTOM": "TOP", "LEFT": "RIGHT", "RIGHT": "LEFT" };
+const DIR_OFFSET = { "TOP": [0, -1], "BOTTOM": [0, 1], "LEFT": [-1, 0], "RIGHT": [1, 0] };
+
+// Native block configurations
+const BLOCKS_CONFIG = {
+  1: {
+    name: "Block 1",
+    shape: [[0, 0]],
+    paths: { "0,0": ["TOP", "BOTTOM"] },
+    start: true, end: false,
+    cols: 1, rows: 1
+  },
+  2: {
+    name: "Block 2",
+    shape: [[0, 0]],
+    paths: {},
+    start: false, end: false,
+    cols: 1, rows: 1
+  },
+  3: {
+    name: "Block 3",
+    shape: [[0, 0], [0, 1]], // vertical 1x2
+    paths: { "0,1": ["LEFT", "BOTTOM"] },
+    start: false, end: false,
+    cols: 1, rows: 2
+  },
+  4: {
+    name: "Block 4",
+    shape: [[0, 0], [1, 0]], // horizontal 2x1
+    paths: {
+      "0,0": ["TOP", "BOTTOM"],
+      "1,0": ["BOTTOM", "RIGHT"]
+    },
+    start: false, end: false,
+    cols: 2, rows: 1
+  },
+  5: {
+    name: "Block 5",
+    shape: [[0, 0]],
+    paths: { "0,0": ["TOP", "RIGHT"] },
+    start: false, end: false,
+    cols: 1, rows: 1
+  },
+  6: {
+    name: "Block 6",
+    shape: [[0, 0]],
+    paths: { "0,0": ["TOP", "LEFT"] },
+    start: false, end: false,
+    cols: 1, rows: 1
+  },
+  7: {
+    name: "Block 7",
+    shape: [[0, 0]],
+    paths: { "0,0": ["TOP", "RIGHT"] },
+    start: false, end: true,
+    cols: 1, rows: 1
+  }
+};
+
+
+
+// ── STATE ───────────────────────────────────────────────────────────────
+const state = {
+  pieces: [], // array of { id, rotation, col, row, onGrid }
+  timeLeft: TOTAL_TIME,
+  timerInterval: null,
+  gameOver: false,
+  gameWon: false,
+  drag: null, // { pieceId, grabX, grabY }
+  solvedPath: null // Spelled word array
+};
+
+// ── DOM ELEMENTS ────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const gridContainer = $('grid-container');
+const bgImage = $('bg-image');
+const resultImage = $('result-image');
+const gridCellsEl = $('grid-cells');
+const piecesContainer = $('pieces-container');
+const timerEl = $('timer');
+const activateBtn = $('activate-btn');
+const overlay = $('overlay');
+const msgBox = $('msg-box');
+const msgIcon = $('msg-icon');
+const msgTitle = $('msg-title');
+const msgBody = $('msg-body');
+const msgClose = $('msg-close');
+const errorFlash = $('error-flash');
+const statusText = $('status-text');
+const dragGhost = $('drag-ghost');
+const keywordOverlay = $('keyword-overlay');
+const keywordInput = $('keyword-input');
+const keywordError = $('keyword-error');
+const attemptCount = $('attempt-count');
+const keywordSubmit = $('keyword-submit');
+
+let CELL_W = 0, CELL_H = 0;
+let keyAttempts = 0;
+
+// ── INIT ────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const flow = new DXGameFlow({
+    gameName: 'TRẠM 4: ĐIỂM MÙ HỆ THỐNG',
+    introVideos: [
+      { src: 'Trang in game 4.mp4' }
+    ],
+    assets: [
+      'bg game 4.png',
+      'man hinh.png',
+      'vi tri.png',
+      '1.png',
+      '2.png',
+      '3.png',
+      '4.png',
+      '5.png',
+      '6.png',
+      '7 (1).png',
+      'Kết màn.mp4'
+    ],
+    onGameReady: () => {
+      $('app').style.display = 'flex';
+      initGameLogic();
+    }
+  });
+  flow.start();
+});
+
+function initGameLogic() {
+  computeCellSize();
+  buildPieces();
+  loadGameState();
+  startTimer();
+
+  // Resize listener
+  const ro = new ResizeObserver(() => {
+    computeCellSize();
+    repositionPlacedPieces();
+  });
+  ro.observe(gridContainer);
+
+  // Buttons & Modals
+  activateBtn.addEventListener('click', onValidateGrid);
+  msgClose.addEventListener('click', () => {
+    overlay.classList.remove('active');
+    if (msgClose.dataset.isFailure === 'true') {
+      resetGame();
+    }
+  });
+  keywordSubmit.addEventListener('click', submitKeyword);
+  keywordInput.addEventListener('keydown', e => { if (e.key === 'Enter') submitKeyword(); });
+
+  $('reset-grid-btn').addEventListener('click', resetGrid);
+  $('quick-search-btn').addEventListener('click', submitQuickSearch);
+  $('quick-keyword-input').addEventListener('keydown', e => { if (e.key === 'Enter') submitQuickSearch(); });
+
+  // Mouse/Touch events
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('touchmove', onTouchMove, { passive: false });
+  window.addEventListener('touchend', onTouchEnd);
+
+  // Viewport keyboard fix
+  DXViewportFix.init('#app');
+}
+
+// Compute sizing
+function computeCellSize() {
+  const rect = gridContainer.getBoundingClientRect();
+  CELL_W = rect.width / GRID_COLS;
+  CELL_H = rect.height / GRID_ROWS;
+}
+
+// Reposition pieces on resize
+function repositionPlacedPieces() {
+  state.pieces.forEach(p => {
+    if (p.onGrid && p.col !== null) {
+      const el = document.querySelector(`.placed-piece[data-piece-id="${p.id}"]`);
+      if (el) {
+        const specs = getActiveBlockSpecs(p.id, p.rotation);
+        el.style.width = (specs.cols * CELL_W) + 'px';
+        el.style.height = (specs.rows * CELL_H) + 'px';
+        el.style.left = (p.col * CELL_W) + 'px';
+        el.style.top = (p.row * CELL_H) + 'px';
+      }
+    }
+  });
+}
+
+// ── PUZZLE LOGIC & ROTATION ──────────────────────────────────────────────
+
+// Return cell list, path connections, and width/height cells for rotated block
+function getActiveBlockSpecs(pieceId, rotation) {
+  const conf = BLOCKS_CONFIG[pieceId];
+  if (rotation === 0) return conf;
+
+  const steps = rotation / 90;
+  let currShape = conf.shape.map(p => [...p]);
+  let currPaths = {};
+  for (let k in conf.paths) {
+    const coords = k.split(',').map(Number);
+    currPaths[`${coords[0]},${coords[1]}`] = [...conf.paths[k]];
+  }
+
+  for (let s = 0; s < steps; s++) {
+    // 1. Rotate shape cells (x, y) -> (-y, x)
+    currShape = currShape.map(([x, y]) => [-y, x]);
+
+    // 2. Rotate paths cell coordinates and directions
+    const newPaths = {};
+    for (let key in currPaths) {
+      const coords = key.split(',').map(Number);
+      const newKey = `${-coords[1]},${coords[0]}`;
+      const newDirs = currPaths[key].map(d => DIR_ROT[d]);
+      newPaths[newKey] = newDirs;
+    }
+    currPaths = newPaths;
+  }
+
+  // 3. Normalize coordinates so min x & y are 0
+  const xs = currShape.map(p => p[0]);
+  const ys = currShape.map(p => p[1]);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+
+  const normShape = currShape.map(([x, y]) => [x - minX, y - minY]);
+  const normPaths = {};
+  for (let key in currPaths) {
+    const coords = key.split(',').map(Number);
+    normPaths[`${coords[0] - minX},${coords[1] - minY}`] = currPaths[key];
+  }
+
+  const cols = Math.max(...normShape.map(p => p[0])) + 1;
+  const rows = Math.max(...normShape.map(p => p[1])) + 1;
+
+  return {
+    name: conf.name,
+    shape: normShape,
+    paths: normPaths,
+    start: conf.start,
+    end: conf.end,
+    cols, rows
+  };
+}
+
+// ── PIECE ASSEMBLY & STORAGE ─────────────────────────────────────────────
+function buildPieces() {
+  piecesContainer.innerHTML = '';
+  const ids = shuffle([1, 2, 3, 4, 5, 6, 7]);
+
+  ids.forEach(id => {
+    state.pieces.push({ id, rotation: 0, col: null, row: null, onGrid: false });
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'puzzle-piece';
+    wrapper.dataset.pieceId = id;
+
+    // Set storage layout dimensions based on columns and rows
+    const conf = BLOCKS_CONFIG[id];
+    wrapper.style.width = (conf.cols * 50) + 'px';
+    wrapper.style.height = (conf.rows * 50) + 'px';
+
+    const img = document.createElement('img');
+    let src = `${id}.png`;
+    if (id === 7) src = `7 (1).png`;
+    img.src = src;
+    img.alt = `Mảnh ${id}`;
+    img.draggable = false;
+    img.style.width = '100%';
+    img.style.height = '100%';
+
+    // Rotate button (pre-rotation inside storage container)
+    const rotBtn = document.createElement('button');
+    rotBtn.className = 'rotate-btn';
+    rotBtn.innerHTML = '↻';
+    rotBtn.title = 'Xoay 90°';
+    rotBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      rotatePiece(id);
+    });
+
+    wrapper.appendChild(img);
+    wrapper.appendChild(rotBtn);
+    piecesContainer.appendChild(wrapper);
+
+    // Wire drag events
+    wrapper.addEventListener('mousedown', e => onDragStart(e, id));
+    wrapper.addEventListener('touchstart', e => onTouchStart(e, id), { passive: false });
+  });
+}
+
+// ── DRAG & DROP FUNCTIONALITY ────────────────────────────────────────────
+function onDragStart(e, pieceId) {
+  if (state.gameOver) return;
+  if (e.button !== 0) return; // Only left click
+  e.preventDefault();
+
+  const p = getPieceState(pieceId);
+  const el = p.onGrid 
+    ? document.querySelector(`.placed-piece[data-piece-id="${pieceId}"]`)
+    : document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  const rect = el.getBoundingClientRect();
+
+  startDrag(pieceId, e.clientX, e.clientY, rect);
+}
+
+function onTouchStart(e, pieceId) {
+  if (state.gameOver) return;
+  e.preventDefault();
+  const touch = e.touches[0];
+  const p = getPieceState(pieceId);
+  const el = p.onGrid 
+    ? document.querySelector(`.placed-piece[data-piece-id="${pieceId}"]`)
+    : document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  const rect = el.getBoundingClientRect();
+
+  startDrag(pieceId, touch.clientX, touch.clientY, rect);
+
+  // Store tap coords to handle tap-to-rotate on touch
+  p._tapStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+}
+
+function startDrag(pieceId, clientX, clientY, rect) {
+  const p = getPieceState(pieceId);
+  const grabX = clientX - rect.left;
+  const grabY = clientY - rect.top;
+
+  state.drag = { pieceId, grabX, grabY };
+
+  // Setup ghost
+  dragGhost.style.display = 'block';
+  dragGhost.style.width = rect.width + 'px';
+  dragGhost.style.height = rect.height + 'px';
+  let src = `${pieceId}.png`;
+  if (pieceId === 7) src = `7 (1).png`;
+  dragGhost.innerHTML = `<img src="${src}" style="transform: rotate(${p.rotation}deg); width:100%; height:100%;">`;
+  
+  positionGhost(clientX, clientY);
+
+  if (p.onGrid) {
+    removePieceFromGrid(pieceId);
+  }
+
+  // Dim the storage slot placeholder
+  const storeEl = document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  if (storeEl) storeEl.style.opacity = '0.25';
+}
+
+function onMouseMove(e) {
+  if (!state.drag) return;
+  positionGhost(e.clientX, e.clientY);
+  highlightGridCell(e.clientX, e.clientY);
+}
+
+function onTouchMove(e) {
+  if (!state.drag) return;
+  e.preventDefault();
+  const touch = e.touches[0];
+  positionGhost(touch.clientX, touch.clientY);
+  highlightGridCell(touch.clientX, touch.clientY);
+}
+
+function onMouseUp(e) {
+  if (!state.drag) return;
+  endDrag(e.clientX, e.clientY);
+}
+
+function onTouchEnd(e) {
+  if (!state.drag) return;
+  const touch = e.changedTouches[0];
+  const p = getPieceState(state.drag.pieceId);
+
+  // Check tap-to-rotate (minimal movement and short time)
+  if (p._tapStart) {
+    const dx = Math.abs(touch.clientX - p._tapStart.x);
+    const dy = Math.abs(touch.clientY - p._tapStart.y);
+    const dt = Date.now() - p._tapStart.time;
+    if (dx < 10 && dy < 10 && dt < 200) {
+      endDragCancel();
+      rotatePiece(p.id);
+      return;
+    }
+  }
+
+  endDrag(touch.clientX, touch.clientY);
+}
+
+function positionGhost(clientX, clientY) {
+  if (!state.drag) return;
+  dragGhost.style.left = (clientX - state.drag.grabX) + 'px';
+  dragGhost.style.top = (clientY - state.drag.grabY) + 'px';
+}
+
+function getGridTargetCell(clientX, clientY) {
+  const gridRect = gridContainer.getBoundingClientRect();
+  if (clientX < gridRect.left || clientX > gridRect.right ||
+      clientY < gridRect.top || clientY > gridRect.bottom) {
+    return null;
+  }
+  const col = Math.floor((clientX - gridRect.left) / CELL_W);
+  const row = Math.floor((clientY - gridRect.top) / CELL_H);
+  return { col, row };
+}
+
+function highlightGridCell(clientX, clientY) {
+  // Clear all cell highlights
+  document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('highlight'));
+  
+  if (!state.drag) return;
+  const target = getGridTargetCell(clientX, clientY);
+  if (!target) return;
+
+  const p = getPieceState(state.drag.pieceId);
+  const specs = getActiveBlockSpecs(p.id, p.rotation);
+
+  // Determine snap column and row for the top-left of the block
+  const gridRect = gridContainer.getBoundingClientRect();
+  const leftPx = clientX - state.drag.grabX - gridRect.left;
+  const topPx = clientY - state.drag.grabY - gridRect.top;
+  const col = Math.round(leftPx / CELL_W);
+  const row = Math.round(topPx / CELL_H);
+
+  // Highlight all cells the block covers (if valid)
+  let allValid = true;
+  const coverCells = [];
+  specs.shape.forEach(([dx, dy]) => {
+    const gx = col + dx;
+    const gy = row + dy;
+    if (gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+      coverCells.push(gy * GRID_COLS + gx);
+    } else {
+      allValid = false;
+    }
+  });
+
+  if (allValid) {
+    coverCells.forEach(cellIdx => {
+      const cell = document.querySelector(`.grid-cell[data-idx="${cellIdx}"]`);
+      if (cell) cell.classList.add('highlight');
+    });
+  }
+}
+
+function endDrag(clientX, clientY) {
+  if (!state.drag) return;
+  const { pieceId, grabX, grabY } = state.drag;
+  
+  dragGhost.style.display = 'none';
+  dragGhost.innerHTML = '';
+  document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('highlight'));
+
+  const gridRect = gridContainer.getBoundingClientRect();
+  const leftPx = clientX - grabX - gridRect.left;
+  const topPx = clientY - grabY - gridRect.top;
+  const col = Math.round(leftPx / CELL_W);
+  const row = Math.round(topPx / CELL_H);
+
+  const p = getPieceState(pieceId);
+  const specs = getActiveBlockSpecs(pieceId, p.rotation);
+
+  // Validate bounds and collisions
+  let fits = true;
+  const cellsToOccupy = [];
+
+  specs.shape.forEach(([dx, dy]) => {
+    const gx = col + dx;
+    const gy = row + dy;
+    if (gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+      // Check overlap collision
+      if (isCellOccupied(gx, gy, pieceId)) {
+        fits = false;
+      }
+      cellsToOccupy.push({ x: gx, y: gy });
+    } else {
+      fits = false;
+    }
+  });
+
+  if (fits) {
+    placePieceOnGrid(pieceId, col, row);
+  } else {
+    returnToStorage(pieceId);
+    flashRedScreen();
+  }
+
+  state.drag = null;
+  updateCounter();
+}
+
+function endDragCancel() {
+  if (!state.drag) return;
+  const { pieceId } = state.drag;
+  dragGhost.style.display = 'none';
+  document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('highlight'));
+  returnToStorage(pieceId);
+  state.drag = null;
+}
+
+// ── SNAP PLACE AND REMOVE ON GRID ────────────────────────────────────────
+
+function isCellOccupied(x, y, excludeId) {
+  return state.pieces.some(p => {
+    if (!p.onGrid || p.id === excludeId) return false;
+    const specs = getActiveBlockSpecs(p.id, p.rotation);
+    return specs.shape.some(([dx, dy]) => (p.col + dx === x && p.row + dy === y));
+  });
+}
+
+function placePieceOnGrid(pieceId, col, row) {
+  const p = getPieceState(pieceId);
+  p.col = col;
+  p.row = row;
+  p.onGrid = true;
+
+  // Remove existing placed element if any
+  removePlacedElement(pieceId);
+
+  const specs = getActiveBlockSpecs(pieceId, p.rotation);
+
+  // Build absolute positioned element inside grid
+  const el = document.createElement('div');
+  el.className = 'placed-piece';
+  el.dataset.pieceId = pieceId;
+  el.style.width = (specs.cols * CELL_W) + 'px';
+  el.style.height = (specs.rows * CELL_H) + 'px';
+  el.style.left = (col * CELL_W) + 'px';
+  el.style.top = (row * CELL_H) + 'px';
+  
+  let src = `${pieceId}.png`;
+  if (pieceId === 7) src = `7 (1).png`;
+  el.innerHTML = `<img src="${src}" style="transform: rotate(${p.rotation}deg); width:100%; height:100%;">`;
+
+  // Wire event handlers to the board element
+  el.addEventListener('mousedown', e => {
+    if (state.gameOver) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = el.getBoundingClientRect();
+    startDrag(pieceId, e.clientX, e.clientY, rect);
+  });
+
+  el.addEventListener('touchstart', e => {
+    if (state.gameOver) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const touch = e.touches[0];
+    const rect = el.getBoundingClientRect();
+    p._tapStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+
+    p._tapTimeout = setTimeout(() => {
+      p._tapStart = null;
+      startDrag(pieceId, touch.clientX, touch.clientY, rect);
+    }, 160);
+  }, { passive: false });
+
+  el.addEventListener('touchend', e => {
+    if (p._tapTimeout) { clearTimeout(p._tapTimeout); p._tapTimeout = null; }
+    if (p._tapStart) {
+      const touch = e.changedTouches[0];
+      const dx = Math.abs(touch.clientX - p._tapStart.x);
+      const dy = Math.abs(touch.clientY - p._tapStart.y);
+      if (dx < 10 && dy < 10) rotatePlacedPiece(pieceId);
+      p._tapStart = null;
+    }
+  });
+
+  el.addEventListener('dblclick', e => {
+    e.preventDefault();
+    if (!state.gameOver) rotatePlacedPiece(pieceId);
+  });
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    if (!state.gameOver) rotatePlacedPiece(pieceId);
+  });
+
+  gridContainer.appendChild(el);
+
+  // Dim storage wrapper
+  const storeEl = document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  if (storeEl) {
+    storeEl.style.opacity = '0.2';
+    storeEl.style.pointerEvents = 'none';
+  }
+
+  // Brief flash on cells occupied to confirm snapping
+  specs.shape.forEach(([dx, dy]) => {
+    const cellIdx = (row + dy) * GRID_COLS + (col + dx);
+    const cell = document.querySelector(`.grid-cell[data-idx="${cellIdx}"]`);
+    if (cell) {
+      cell.classList.add('correct');
+      setTimeout(() => cell.classList.remove('correct'), 300);
+    }
+  });
+
+  saveGameState();
+  checkAutoValidate();
+}
+
+function removePieceFromGrid(pieceId) {
+  const p = getPieceState(pieceId);
+  p.col = null;
+  p.row = null;
+  p.onGrid = false;
+  removePlacedElement(pieceId);
+
+  // Restore storage element interactability
+  const storeEl = document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  if (storeEl) {
+    storeEl.style.opacity = '1';
+    storeEl.style.pointerEvents = '';
+  }
+  saveGameState();
+}
+
+function removePlacedElement(pieceId) {
+  const el = gridContainer.querySelector(`.placed-piece[data-piece-id="${pieceId}"]`);
+  if (el) el.remove();
+}
+
+function returnToStorage(pieceId) {
+  removePieceFromGrid(pieceId);
+}
+
+function resetGrid() {
+  if (state.gameOver) return;
+  state.pieces.forEach(p => {
+    if (p.onGrid) {
+      returnToStorage(p.id);
+    }
+  });
+  updateCounter();
+}
+
+// ── PIECE ROTATION ───────────────────────────────────────────────────────
+function rotatePiece(pieceId) {
+  const p = getPieceState(pieceId);
+  p.rotation = (p.rotation + 90) % 360;
+
+  const wrapper = document.querySelector(`.puzzle-piece[data-piece-id="${pieceId}"]`);
+  if (wrapper) {
+    const img = wrapper.querySelector('img');
+    img.style.transform = `rotate(${p.rotation}deg)`;
+    img.style.transition = 'transform 0.2s ease';
+
+    const specs = getActiveBlockSpecs(pieceId, p.rotation);
+    wrapper.style.width = (specs.cols * 50) + 'px';
+    wrapper.style.height = (specs.rows * 50) + 'px';
+  }
+  saveGameState();
+}
+
+function rotatePlacedPiece(pieceId) {
+  const p = getPieceState(pieceId);
+  const oldRot = p.rotation;
+  const newRot = (p.rotation + 90) % 360;
+
+  const specs = getActiveBlockSpecs(pieceId, newRot);
+
+  // Verify that rotated piece still fits inside boundaries and doesn't overlap
+  let fits = true;
+  specs.shape.forEach(([dx, dy]) => {
+    const gx = p.col + dx;
+    const gy = p.row + dy;
+    if (gx >= 0 && gx < GRID_COLS && gy >= 0 && gy < GRID_ROWS) {
+      if (isCellOccupied(gx, gy, pieceId)) fits = false;
+    } else {
+      fits = false;
+    }
+  });
+
+  if (fits) {
+    p.rotation = newRot;
+    placePieceOnGrid(pieceId, p.col, p.row);
+  } else {
+    const el = gridContainer.querySelector(`.placed-piece[data-piece-id="${pieceId}"]`);
+    if (el) {
+      el.classList.add('shake');
+      setTimeout(() => el.classList.remove('shake'), 400);
+    }
+    flashRedScreen();
+  }
+}
+
+// ── PATHFINDING & GRID VALIDATION ────────────────────────────────────────
+
+function checkAutoValidate() {
+  const placedCount = state.pieces.filter(p => p.onGrid).length;
+  if (placedCount === 7) {
+    let isFull = true;
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        if (!isCellOccupied(x, y, null)) {
+          isFull = false;
+          break;
+        }
+      }
+    }
+    if (isFull) {
+      setTimeout(onValidateGrid, 450);
+    }
+  }
+}
+
+function onValidateGrid() {
+  if (state.gameOver) return;
+
+  // Bypass piece path validation, just require all pieces to be placed
+  // Hardcode the path for the key "JOURNEY"
+  state.solvedPath = [
+    {x: 0, y: 0}, // J
+    {x: 0, y: 1}, // O
+    {x: 0, y: 2}, // U
+    {x: 1, y: 2}, // R
+    {x: 1, y: 1}, // N
+    {x: 2, y: 1}, // E
+    {x: 2, y: 2}  // Y
+  ];
+  
+  onPuzzleSolvedSuccess();
+}
+
+function onPuzzleSolvedSuccess() {
+  state.gameOver = true;
+  stopTimer();
+  activateBtn.disabled = true;
+
+  document.querySelectorAll('.placed-piece').forEach(el => {
+    el.style.pointerEvents = 'none';
+  });
+
+  const spelledWord = state.solvedPath.map(c => BG_LETTERS[c.y][c.x]).join('');
+  console.log("Spelled path word:", spelledWord);
+
+  state.solvedPath.forEach(c => {
+    const cellIdx = c.y * GRID_COLS + c.x;
+    const highlightCell = document.querySelector(`.path-highlight-cell[data-idx="${cellIdx}"]`);
+    if (highlightCell) highlightCell.classList.add('active');
+  });
+
+  // bgImage.style.opacity = '0';
+  // document.querySelectorAll('.placed-piece').forEach(el => { el.style.opacity = '0'; });
+  
+  setTimeout(() => {
+    resultImage.style.opacity = '1';
+    gridContainer.classList.add('win-anim');
+  }, 500);
+
+  flashGreenScreen();
+  DX.playWinSound();
+
+  setTimeout(() => {
+    keywordOverlay.classList.add('active');
+    keywordInput.focus();
+  }, 1200);
+}
+
+function submitKeyword() {
+  const val = keywordInput.value.trim().toUpperCase();
+  if (!val) return;
+
+  keyAttempts++;
+  attemptCount.textContent = keyAttempts;
+
+  const correctSpelling = state.solvedPath.map(c => BG_LETTERS[c.y][c.x]).join('');
+
+  if (val === correctSpelling) {
+    localStorage.setItem('game4_solved', 'true');
+    localStorage.setItem('game4_solved_path', JSON.stringify(state.solvedPath));
+    keywordOverlay.classList.remove('active');
+    showFinalWin(correctSpelling);
+  } else {
+    keywordError.classList.add('show');
+    keywordInput.value = '';
+    const box = $('keyword-box');
+    box.classList.remove('shake');
+    void box.offsetWidth;
+    box.classList.add('shake');
+    flashRedScreen();
+    DX.playBuzzSound();
+    setTimeout(() => { keywordError.classList.remove('show'); }, 1200);
+  }
+}
+
+// Quick Search Submit
+function submitQuickSearch() {
+  const input = $('quick-keyword-input');
+  const msg = $('quick-search-msg');
+  const val = input.value.trim().toUpperCase();
+  if (!val) return;
+
+  const placedCount = state.pieces.filter(p => p.onGrid).length;
+  if (placedCount < 7) {
+    msg.style.color = 'var(--neon-red)';
+    msg.textContent = '⚠ HÃY XẾP ĐỦ 7 MẢNH TRƯỚC ĐỂ TÌM MẬT MÃ.';
+    msg.style.opacity = '1';
+    input.value = '';
+    flashRedScreen();
+    DX.playBuzzSound();
+    setTimeout(() => { msg.style.opacity = '0'; }, 2000);
+    return;
+  }
+
+  if (val === 'JOURNEY') {
+    input.value = '';
+    msg.style.opacity = '0';
+    msg.style.color = 'var(--neon-green)';
+    msg.textContent = '✔ MẬT MÃ CHÍNH XÁC!';
+    msg.style.opacity = '1';
+
+    localStorage.setItem('game4_solved', 'true');
+    localStorage.setItem('game4_solved_path', JSON.stringify(state.solvedPath));
+    DX.playWinSound();
+    setTimeout(() => {
+      msg.style.opacity = '0';
+      keywordOverlay.classList.remove('active');
+      showFinalWin('JOURNEY');
+    }, 700);
+    return;
+  }
+
+  // Incorrect search
+  msg.style.color = 'var(--neon-red)';
+  msg.textContent = '⚠ MẬT MÃ SAI. THỬ LẠI.';
+  msg.style.opacity = '1';
+  input.value = '';
+  input.style.boxShadow = '0 0 8px var(--neon-red)';
+  flashRedScreen();
+  DX.playBuzzSound();
+  setTimeout(() => {
+    msg.style.opacity = '0';
+    input.style.boxShadow = '';
+  }, 1200);
+}
+
+function showFinalWin(spelled) {
+  state.gameWon = true;
+  state.gameOver = true;
+  gridContainer.classList.add('win-anim');
+  
+  // Play the outro video
+  const outro = new DXVideoIntro({
+    src: 'Kết màn.mp4',
+    onComplete: () => {
+      displayFinalWinScreen();
+    },
+    onSkip: () => {
+      displayFinalWinScreen();
+    }
+  });
+  outro.show();
+}
+
+function displayFinalWinScreen() {
+  DXEndScreen.show({
+    icon: '🏆',
+    title: 'HỆ THỐNG ĐÃ GIẢI MÃ',
+    titleClass: 'win',
+    description: 'Chúc mừng bạn đã hoàn thành game 3',
+    buttons: [
+      { text: 'QUAY VỀ MENU', class: 'secondary', action: () => { window.location.href = 'index.html'; } }
+    ]
+  });
+}
+
+// ── UTILITY FUNCTIONS ────────────────────────────────────────────────────
+function getPieceState(pieceId) {
+  return state.pieces.find(p => p.id === pieceId);
+}
+
+function updateCounter() {
+  const placed = state.pieces.filter(p => p.onGrid).length;
+  if (placed >= 7) {
+    setStatus('✓ ĐÃ ĐẶT ĐỦ MẢNH CƠ BẢN · ĐANG TỰ ĐỘNG KIỂM TRA...');
+  } else {
+    setStatus(`ĐANG TIẾN HÀNH · ${placed}/7 MẢNH ĐÃ ĐẶT · DBLCLICK/CHUỘT PHẢI TRÊN LƯỚI ĐỂ XOAY`);
+  }
+}
+
+function setStatus(txt) {
+  statusText.textContent = txt;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function flashRedScreen() {
+  errorFlash.style.background = 'rgba(255,34,68,0.15)';
+  errorFlash.classList.add('show');
+  setTimeout(() => errorFlash.classList.remove('show'), 250);
+}
+
+function flashGreenScreen() {
+  errorFlash.style.background = 'rgba(0,255,136,0.15)';
+  errorFlash.classList.add('show');
+  setTimeout(() => errorFlash.classList.remove('show'), 400);
+}
+
+function showError(msg) {
+  setStatus('⚠ ' + msg);
+  document.getElementById('game-area').classList.remove('shake');
+  void document.getElementById('game-area').offsetWidth;
+  document.getElementById('game-area').classList.add('shake');
+  flashRedScreen();
+  DX.playBuzzSound();
+  setTimeout(() => {
+    document.getElementById('game-area').classList.remove('shake');
+  }, 500);
+}
+
+// ── TIMER FUNCTIONS ──────────────────────────────────────────────────────
+function startTimer() {
+  if (!state.timeLeft) {
+    state.timeLeft = TOTAL_TIME;
+  }
+  renderTimer();
+  state.timerInterval = setInterval(tickTimer, 1000);
+}
+
+function tickTimer() {
+  if (state.gameOver) return;
+  state.timeLeft--;
+  renderTimer();
+  saveGameState();
+
+  if (state.timeLeft <= 30) {
+    timerEl.classList.add('danger');
+  }
+
+  if (state.timeLeft <= 0) {
+    clearInterval(state.timerInterval);
+    onTimeUp();
+  }
+}
+
+function renderTimer() {
+  const m = Math.floor(state.timeLeft / 60).toString().padStart(2, '0');
+  const s = (state.timeLeft % 60).toString().padStart(2, '0');
+  timerEl.textContent = `${m}:${s}`;
+}
+
+function stopTimer() {
+  clearInterval(state.timerInterval);
+}
+
+function onTimeUp() {
+  state.gameOver = true;
+  activateBtn.disabled = true;
+  document.querySelectorAll('.puzzle-piece, .placed-piece').forEach(el => {
+    el.style.pointerEvents = 'none';
+    el.style.opacity = '0.3';
+  });
+  timerEl.textContent = '00:00';
+  DX.playLoseSound();
+  
+  DXEndScreen.show({
+    icon: '⏱',
+    title: 'HẾT THỜI GIAN',
+    titleClass: 'lose',
+    description: 'Hệ thống đã tự động khóa tương tác.<br>Nhiệm vụ thất bại. Thử lại lần sau.',
+    buttons: [
+      { text: 'THỬ LẠI TRẠM 4', class: 'red', action: resetGame },
+      { text: 'VỀ MENU', class: 'secondary', action: () => { window.location.href = 'index.html'; } }
+    ]
+  });
+}
+
+function resetGame() {
+  localStorage.removeItem('game4_pieces');
+  localStorage.removeItem('game4_timeLeft');
+  localStorage.removeItem('game4_solved');
+  localStorage.removeItem('game4_solved_path');
+  location.reload();
+}
+
+// ── LOCALSTORAGE GAME STATE STATE ────────────────────────────────────────
+function saveGameState() {
+  if (state.gameOver) return;
+  const piecesData = state.pieces.map(p => ({
+    id: p.id,
+    rotation: p.rotation,
+    col: p.col,
+    row: p.row,
+    onGrid: p.onGrid
+  }));
+  localStorage.setItem('game4_pieces', JSON.stringify(piecesData));
+  localStorage.setItem('game4_timeLeft', state.timeLeft);
+}
+
+function loadGameState() {
+  try {
+    // For development/testing: force clear the solved state and board state so it doesn't auto-win on reload
+    localStorage.removeItem('game4_solved');
+    localStorage.removeItem('game4_solved_path');
+    localStorage.removeItem('game4_pieces');
+    localStorage.removeItem('game4_timeLeft');
+    
+    const solved = localStorage.getItem('game4_solved') === 'true';
+    if (solved) {
+      state.gameOver = true;
+      state.gameWon = true;
+      const pathData = localStorage.getItem('game4_solved_path');
+      if (pathData) {
+        state.solvedPath = JSON.parse(pathData);
+      }
+      setTimeout(() => {
+        const spelled = state.solvedPath ? state.solvedPath.map(c => BG_LETTERS[c.y][c.x]).join('') : 'PORTAL';
+        showFinalWin(spelled);
+      }, 500);
+      return;
+    }
+
+    const piecesData = localStorage.getItem('game4_pieces');
+    if (piecesData) {
+      const saved = JSON.parse(piecesData);
+      saved.forEach(sp => {
+        const p = getPieceState(sp.id);
+        if (p) {
+          p.rotation = sp.rotation;
+          p.col = sp.col;
+          p.row = sp.row;
+          p.onGrid = sp.onGrid;
+          
+          if (p.onGrid && p.col !== null) {
+            placePieceOnGrid(p.id, p.col, p.row);
+          }
+        }
+      });
+      updateCounter();
+    }
+    
+    const savedTime = localStorage.getItem('game4_timeLeft');
+    if (savedTime) {
+      state.timeLeft = parseInt(savedTime, 10);
+      renderTimer();
+    }
+  } catch (e) {
+    console.error('Failed to load game state', e);
+  }
+}
+</script>
+</body>
+</html>
